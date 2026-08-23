@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>落ちモノパズル</title>
+<style>
+  :root {
+    --bg: #f4f6fc;
+    --panel: #ffffff;
+    --panel-border: #d9deef;
+    --accent: #4a63e8;
+    --text: #232849;
+    --text-dim: #6b7196;
+    --cell-empty: #eef1fa;
+    --grid-line: #dfe4f5;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: radial-gradient(circle at 50% 0%, #ffffff 0%, #e6eaf8 70%);
+    color: var(--text);
+    font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    user-select: none;
+    overscroll-behavior: none;
+  }
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 16px;
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    touch-action: manipulation;
+  }
+  .app {
+    display: flex;
+    gap: 20px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .board-wrap {
+    position: relative;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 14px;
+    padding: 10px;
+    box-shadow: 0 20px 60px rgba(60,70,140,0.15);
+    width: min(320px, calc(100vw - 32px));
+    touch-action: none;
+  }
+  canvas#board {
+    display: block;
+    background: var(--cell-empty);
+    border-radius: 8px;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1 / 2;
+  }
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 200px;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 14px;
+    padding: 14px 16px;
+    box-shadow: 0 12px 30px rgba(60,70,140,0.1);
+  }
+  .panel h2 {
+    margin: 0 0 8px 0;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 15px;
+    padding: 2px 0;
+  }
+  .stat-row span:last-child {
+    font-weight: 700;
+    color: var(--accent);
+  }
+  canvas#next {
+    display: block;
+    margin: 0 auto;
+    background: var(--cell-empty);
+    border-radius: 8px;
+  }
+  .title {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    margin: 0 0 4px 0;
+    background: linear-gradient(90deg, #4a63e8, #a06be0);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .keys {
+    font-size: 12.5px;
+    color: var(--text-dim);
+    line-height: 1.7;
+  }
+  .keys b { color: var(--text); }
+  button {
+    width: 100%;
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid var(--panel-border);
+    background: linear-gradient(180deg, #ffffff, #eef1fa);
+    color: var(--text);
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+    letter-spacing: 0.03em;
+    touch-action: manipulation;
+  }
+  button:hover { border-color: var(--accent); }
+  button:active { transform: translateY(1px); }
+  .overlay {
+    position: absolute;
+    inset: 10px;
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid var(--panel-border);
+    border-radius: 8px;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    text-align: center;
+    padding: 20px;
+  }
+  .overlay.show { display: flex; }
+  .overlay h3 {
+    margin: 0;
+    font-size: 26px;
+    color: #e0355f;
+  }
+  .overlay p {
+    margin: 0;
+    color: var(--text-dim);
+    font-size: 14px;
+  }
+  .overlay.paused h3 { color: var(--accent); }
+  @keyframes boardShake {
+    0%, 100% { transform: translate(0,0); }
+    20% { transform: translate(-5px, 3px); }
+    40% { transform: translate(5px, -3px); }
+    60% { transform: translate(-4px, 2px); }
+    80% { transform: translate(4px, -1px); }
+  }
+  .board-wrap.shake { animation: boardShake 0.35s ease; }
+  .touch-controls {
+    display: none;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .touch-controls button {
+    flex: 1;
+    padding: 16px 0;
+    font-size: 18px;
+    touch-action: none;
+  }
+  @media (max-width: 640px) {
+    body { padding-bottom: calc(108px + env(safe-area-inset-bottom)); align-items: flex-end; }
+    .app { gap: 10px; max-width: 100%; flex-wrap: nowrap; align-items: flex-start; }
+    .board-wrap { width: min(300px, calc(100vw - 32px - 10px - 108px)); }
+    .side { width: 108px; flex-direction: column; gap: 8px; }
+    .panel { padding: 8px; }
+    .panel h2 { font-size: 9.5px; margin-bottom: 4px; }
+    .title { font-size: 13px; margin-bottom: 2px; }
+    .stat-row { font-size: 10.5px; padding: 1px 0; }
+    canvas#next { width: 100%; height: auto; }
+    .keys-panel { display: none; }
+    .side button { font-size: 11px; padding: 8px 4px; }
+    .touch-controls {
+      display: flex;
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      margin-top: 0;
+      gap: 8px;
+      padding: 12px max(10px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+      background: var(--panel);
+      border-top: 1px solid var(--panel-border);
+      box-shadow: 0 -8px 24px rgba(60,70,140,0.12);
+      z-index: 10;
+    }
+    .touch-controls button {
+      padding: 20px 0;
+      font-size: 22px;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="board-wrap">
+    <canvas id="board" width="300" height="600"></canvas>
+    <div class="overlay" id="overlay">
+      <h3 id="overlayTitle">GAME OVER</h3>
+      <p id="overlayText">スコア: 0</p>
+      <button id="restartBtn">もう一度あそぶ</button>
+    </div>
+  </div>
+  <div class="side">
+    <div class="panel">
+      <div class="title">落ちモノパズル</div>
+      <div class="stat-row"><span>スコア</span><span id="score">0</span></div>
+      <div class="stat-row"><span>ハイスコア</span><span id="highScore">0</span></div>
+      <div class="stat-row"><span>ライン</span><span id="lines">0</span></div>
+      <div class="stat-row"><span>レベル</span><span id="level">1</span></div>
+    </div>
+    <div class="panel">
+      <h2>NEXT</h2>
+      <canvas id="next" width="120" height="120"></canvas>
+    </div>
+    <div class="panel keys-panel">
+      <h2>操作方法</h2>
+      <div class="keys">
+        <b>←→</b> 左右移動<br>
+        <b>↓</b> ソフトドロップ<br>
+        <b>↑ / X</b> 回転<br>
+        <b>Z</b> 逆回転<br>
+        <b>Space</b> ハードドロップ<br>
+        <b>P</b> 一時停止
+      </div>
+    </div>
+    <div class="panel">
+      <button id="pauseBtn">一時停止</button>
+      <div style="height:8px"></div>
+      <button id="soundBtn">🔊 サウンド</button>
+    </div>
+    <div class="touch-controls">
+      <button id="tLeft">←</button>
+      <button id="tRotate">⟳</button>
+      <button id="tRight">→</button>
+      <button id="tDown">↓</button>
+      <button id="tDrop">⤓</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const COLS = 10;
+  const ROWS = 20;
+  const CELL = 30;
+
+  const boardCanvas = document.getElementById('board');
+  const ctx = boardCanvas.getContext('2d');
+  const nextCanvas = document.getElementById('next');
+  const nctx = nextCanvas.getContext('2d');
+
+  const boardWrap = document.querySelector('.board-wrap');
+  const scoreEl = document.getElementById('score');
+  const highScoreEl = document.getElementById('highScore');
+  const linesEl = document.getElementById('lines');
+  const levelEl = document.getElementById('level');
+  const overlay = document.getElementById('overlay');
+  const overlayTitle = document.getElementById('overlayTitle');
+  const overlayText = document.getElementById('overlayText');
+  const restartBtn = document.getElementById('restartBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const soundBtn = document.getElementById('soundBtn');
+
+  const COLORS = {
+    I: '#4dd8ff',
+    O: '#ffe14d',
+    T: '#c77dff',
+    S: '#5dfc9b',
+    Z: '#ff5d7a',
+    J: '#5d8bff',
+    L: '#ff9f4d'
+  };
+
+  const SHAPES = {
+    I: [
+      [[0,1],[1,1],[2,1],[3,1]],
+      [[2,0],[2,1],[2,2],[2,3]],
+      [[0,2],[1,2],[2,2],[3,2]],
+      [[1,0],[1,1],[1,2],[1,3]]
+    ],
+    O: [
+      [[1,0],[2,0],[1,1],[2,1]],
+      [[1,0],[2,0],[1,1],[2,1]],
+      [[1,0],[2,0],[1,1],[2,1]],
+      [[1,0],[2,0],[1,1],[2,1]]
+    ],
+    T: [
+      [[1,0],[0,1],[1,1],[2,1]],
+      [[1,0],[1,1],[2,1],[1,2]],
+      [[0,1],[1,1],[2,1],[1,2]],
+      [[1,0],[0,1],[1,1],[1,2]]
+    ],
+    S: [
+      [[1,0],[2,0],[0,1],[1,1]],
+      [[1,0],[1,1],[2,1],[2,2]],
+      [[1,1],[2,1],[0,2],[1,2]],
+      [[0,0],[0,1],[1,1],[1,2]]
+    ],
+    Z: [
+      [[0,0],[1,0],[1,1],[2,1]],
+      [[2,0],[1,1],[2,1],[1,2]],
+      [[0,1],[1,1],[1,2],[2,2]],
+      [[1,0],[0,1],[1,1],[0,2]]
+    ],
+    J: [
+      [[0,0],[0,1],[1,1],[2,1]],
+      [[1,0],[2,0],[1,1],[1,2]],
+      [[0,1],[1,1],[2,1],[2,2]],
+      [[1,0],[1,1],[0,2],[1,2]]
+    ],
+    L: [
+      [[2,0],[0,1],[1,1],[2,1]],
+      [[1,0],[1,1],[1,2],[2,2]],
+      [[0,1],[1,1],[2,1],[0,2]],
+      [[0,0],[1,0],[1,1],[1,2]]
+    ]
+  };
+  const TYPES = Object.keys(SHAPES);
+
+  let grid, current, next, bag, score, lines, level, dropInterval, dropTimer, lastTime;
+  let gameOver, paused, animId;
+  let clearing, clearingRows, clearAnimTimer, clearAnimDuration, newRecordThisRun;
+
+  const HS_KEY = 'fallingPuzzleHighScore';
+  const SOUND_KEY = 'fallingPuzzleSoundOn';
+  let highScore = Number(localStorage.getItem(HS_KEY)) || 0;
+  let soundOn = localStorage.getItem(SOUND_KEY) !== 'off';
+  soundBtn.textContent = soundOn ? '🔊 サウンド' : '🔇 サウンド';
+
+  // ---------- Audio (Web Audio API, no external assets) ----------
+  let audioCtx = null;
+  let masterGain = null;
+  let audioUnlocked = false;
+  let bgmTimer = null;
+  let bgmStep = 0;
+  const BGM_NOTES = [392,440,494,440,392,349,392,440,494,523,494,440,392,349,330,349,
+                      392,440,494,440,392,349,392,440,494,523,494,440,392,440,392,330];
+
+  function ensureAudio() {
+    if (audioCtx) return;
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0.35;
+    masterGain.connect(audioCtx.destination);
+  }
+
+  function beep(freq, duration, type = 'square', vol = 0.5, delay = 0) {
+    if (!soundOn || !audioUnlocked) return;
+    ensureAudio();
+    const t0 = audioCtx.currentTime + delay;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    gain.gain.setValueAtTime(0, t0);
+    gain.gain.linearRampToValueAtTime(vol, t0 + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
+    osc.connect(gain);
+    gain.connect(masterGain);
+    osc.start(t0);
+    osc.stop(t0 + duration + 0.02);
+  }
+
+  const sfx = {
+    move: () => beep(220, 0.045, 'square', 0.16),
+    rotate: () => beep(330, 0.06, 'square', 0.2),
+    soft: () => beep(180, 0.03, 'square', 0.1),
+    hard: () => beep(120, 0.09, 'sawtooth', 0.28),
+    lock: () => beep(150, 0.05, 'triangle', 0.18),
+    clear: (n) => {
+      const freqs = [0, 523, 659, 784, 1046];
+      beep(freqs[Math.min(n, 4)], 0.16, 'square', 0.3);
+      if (n >= 4) beep(1568, 0.2, 'square', 0.25, 0.09);
+    },
+    levelUp: () => { beep(660, 0.1, 'triangle', 0.25); beep(880, 0.15, 'triangle', 0.25, 0.1); },
+    gameOver: () => { beep(220, 0.2, 'sawtooth', 0.3); beep(160, 0.25, 'sawtooth', 0.3, 0.18); beep(110, 0.35, 'sawtooth', 0.3, 0.36); }
+  };
+
+  function scheduleBgm() {
+    if (!soundOn || !audioUnlocked || gameOver || paused) { bgmTimer = null; return; }
+    const stepTime = Math.max(140, 260 - (level - 1) * 8);
+    const freq = BGM_NOTES[bgmStep % BGM_NOTES.length];
+    beep(freq, stepTime / 1000 * 0.85, 'triangle', 0.09);
+    bgmStep++;
+    bgmTimer = setTimeout(scheduleBgm, stepTime);
+  }
+
+  function startBgm() {
+    if (!audioUnlocked || bgmTimer || !soundOn || gameOver || paused) return;
+    bgmStep = 0;
+    scheduleBgm();
+  }
+
+  function stopBgm() {
+    if (bgmTimer) { clearTimeout(bgmTimer); bgmTimer = null; }
+  }
+
+  function unlockAudioOnce() {
+    if (audioUnlocked) return;
+    audioUnlocked = true;
+    ensureAudio();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    startBgm();
+  }
+  document.addEventListener('keydown', unlockAudioOnce, { once: true });
+  document.addEventListener('pointerdown', unlockAudioOnce, { once: true });
+
+  function setSoundOn(on) {
+    soundOn = on;
+    localStorage.setItem(SOUND_KEY, on ? 'on' : 'off');
+    soundBtn.textContent = on ? '🔊 サウンド' : '🔇 サウンド';
+    if (on) startBgm();
+    else stopBgm();
+  }
+
+  soundBtn.addEventListener('click', () => {
+    ensureAudio();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    audioUnlocked = true;
+    setSoundOn(!soundOn);
+  });
+
+  function newBag() {
+    const b = [...TYPES];
+    for (let i = b.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [b[i], b[j]] = [b[j], b[i]];
+    }
+    return b;
+  }
+
+  function nextPieceType() {
+    if (!bag || bag.length === 0) bag = newBag();
+    return bag.pop();
+  }
+
+  function spawnPiece(type) {
+    return { type, rot: 0, x: 3, y: -1 };
+  }
+
+  function cellsOf(piece) {
+    return SHAPES[piece.type][piece.rot].map(([cx, cy]) => [piece.x + cx, piece.y + cy]);
+  }
+
+  function collides(piece) {
+    for (const [x, y] of cellsOf(piece)) {
+      if (x < 0 || x >= COLS || y >= ROWS) return true;
+      if (y >= 0 && grid[y][x]) return true;
+    }
+    return false;
+  }
+
+  function lockPiece() {
+    for (const [x, y] of cellsOf(current)) {
+      if (y < 0) {
+        triggerGameOver();
+        return;
+      }
+      grid[y][x] = current.type;
+    }
+    sfx.lock();
+
+    const full = [];
+    for (let y = ROWS - 1; y >= 0; y--) {
+      if (grid[y].every(c => c !== null)) full.push(y);
+    }
+
+    if (full.length > 0) {
+      clearingRows = full;
+      clearAnimTimer = 0;
+      clearAnimDuration = Math.max(140, 320 - (level - 1) * 12);
+      clearing = true;
+      sfx.clear(full.length);
+      if (full.length >= 4) {
+        boardWrap.classList.remove('shake');
+        void boardWrap.offsetWidth;
+        boardWrap.classList.add('shake');
+      }
+    } else {
+      spawnNext();
+    }
+  }
+
+  function spawnNext() {
+    current = spawnPiece(next);
+    next = nextPieceType();
+    drawNext();
+    if (collides(current)) {
+      triggerGameOver();
+    }
+  }
+
+  function finishClear() {
+    const cleared = clearingRows.length;
+    for (const y of clearingRows) {
+      grid.splice(y, 1);
+      grid.unshift(new Array(COLS).fill(null));
+    }
+    const points = [0, 100, 300, 500, 800][cleared] * level;
+    score += points;
+    lines += cleared;
+    const newLevel = 1 + Math.floor(lines / 10);
+    if (newLevel !== level) {
+      level = newLevel;
+      dropInterval = Math.max(100, 800 - (level - 1) * 70);
+      sfx.levelUp();
+    }
+    updateStats();
+    clearing = false;
+    clearingRows = [];
+    spawnNext();
+  }
+
+  function updateStats() {
+    scoreEl.textContent = score;
+    linesEl.textContent = lines;
+    levelEl.textContent = level;
+    if (score > highScore) {
+      highScore = score;
+      localStorage.setItem(HS_KEY, String(highScore));
+      newRecordThisRun = true;
+    }
+    highScoreEl.textContent = highScore;
+  }
+
+  function move(dx) {
+    if (gameOver || paused || clearing) return;
+    const p = { ...current, x: current.x + dx };
+    if (!collides(p)) {
+      current.x = p.x;
+      sfx.move();
+    }
+  }
+
+  function softDrop() {
+    if (gameOver || paused || clearing) return;
+    const p = { ...current, y: current.y + 1 };
+    if (!collides(p)) {
+      current.y = p.y;
+      score += 1;
+      sfx.soft();
+      updateStats();
+    } else {
+      lockPiece();
+    }
+    dropTimer = 0;
+  }
+
+  function hardDrop() {
+    if (gameOver || paused || clearing) return;
+    let dist = 0;
+    while (!collides({ ...current, y: current.y + 1 })) {
+      current.y += 1;
+      dist++;
+    }
+    score += dist * 2;
+    sfx.hard();
+    updateStats();
+    lockPiece();
+    dropTimer = 0;
+  }
+
+  function rotate(dir) {
+    if (gameOver || paused || clearing) return;
+    const rot = (current.rot + dir + 4) % 4;
+    const kicks = [0, -1, 1, -2, 2];
+    for (const k of kicks) {
+      const p = { ...current, rot, x: current.x + k };
+      if (!collides(p)) {
+        current.rot = rot;
+        current.x = p.x;
+        sfx.rotate();
+        return;
+      }
+    }
+  }
+
+  function triggerGameOver() {
+    gameOver = true;
+    stopBgm();
+    sfx.gameOver();
+    overlayTitle.textContent = 'GAME OVER';
+    overlayText.textContent = newRecordThisRun
+      ? `🎉 ハイスコア更新！ ${score}`
+      : `スコア: ${score}  ライン: ${lines}`;
+    overlay.classList.remove('paused');
+    overlay.classList.add('show');
+  }
+
+  function togglePause() {
+    if (gameOver || clearing) return;
+    paused = !paused;
+    if (paused) {
+      stopBgm();
+      overlayTitle.textContent = 'PAUSE';
+      overlayText.textContent = '';
+      overlay.classList.add('paused', 'show');
+      pauseBtn.textContent = '再開';
+    } else {
+      overlay.classList.remove('paused', 'show');
+      pauseBtn.textContent = '一時停止';
+      lastTime = performance.now();
+      startBgm();
+    }
+  }
+
+  function drawCell(c, x, y, size, color, ghost) {
+    const px = x * size, py = y * size;
+    if (ghost) {
+      c.strokeStyle = color;
+      c.lineWidth = 2;
+      c.strokeRect(px + 2, py + 2, size - 4, size - 4);
+      return;
+    }
+    const grad = c.createLinearGradient(px, py, px, py + size);
+    grad.addColorStop(0, color);
+    grad.addColorStop(1, shade(color, -25));
+    c.fillStyle = grad;
+    c.fillRect(px + 1, py + 1, size - 2, size - 2);
+    c.strokeStyle = shade(color, 30);
+    c.lineWidth = 1;
+    c.strokeRect(px + 1.5, py + 1.5, size - 3, size - 3);
+  }
+
+  function shade(hex, amt) {
+    const num = parseInt(hex.slice(1), 16);
+    let r = (num >> 16) + amt;
+    let g = ((num >> 8) & 0xff) + amt;
+    let b = (num & 0xff) + amt;
+    r = Math.min(255, Math.max(0, r));
+    g = Math.min(255, Math.max(0, g));
+    b = Math.min(255, Math.max(0, b));
+    return '#' + (r << 16 | g << 8 | b).toString(16).padStart(6, '0');
+  }
+
+  function ghostPiece() {
+    const g = { ...current };
+    while (!collides({ ...g, y: g.y + 1 })) g.y++;
+    return g;
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, boardCanvas.width, boardCanvas.height);
+
+    ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--grid-line');
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= COLS; x++) {
+      ctx.beginPath();
+      ctx.moveTo(x * CELL, 0);
+      ctx.lineTo(x * CELL, ROWS * CELL);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= ROWS; y++) {
+      ctx.beginPath();
+      ctx.moveTo(0, y * CELL);
+      ctx.lineTo(COLS * CELL, y * CELL);
+      ctx.stroke();
+    }
+
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const t = grid[y][x];
+        if (t) drawCell(ctx, x, y, CELL, COLORS[t], false);
+      }
+    }
+
+    if (clearing) {
+      const progress = Math.min(1, clearAnimTimer / clearAnimDuration);
+      const flicker = Math.abs(Math.sin(progress * Math.PI * 5)) * (1 - progress * 0.6);
+      for (const y of clearingRows) {
+        ctx.fillStyle = `rgba(255,255,255,${0.15 + flicker * 0.75})`;
+        ctx.fillRect(0, y * CELL, COLS * CELL, CELL);
+        if (progress > 0.55) {
+          const shrink = (progress - 0.55) / 0.45;
+          const inset = (COLS * CELL / 2) * shrink;
+          ctx.clearRect(0, y * CELL, inset, CELL);
+          ctx.clearRect(COLS * CELL - inset, y * CELL, inset, CELL);
+        }
+      }
+    }
+
+    if (!gameOver && !clearing) {
+      const gp = ghostPiece();
+      for (const [x, y] of cellsOf(gp)) {
+        if (y >= 0) drawCell(ctx, x, y, CELL, COLORS[current.type], true);
+      }
+      for (const [x, y] of cellsOf(current)) {
+        if (y >= 0) drawCell(ctx, x, y, CELL, COLORS[current.type], false);
+      }
+    }
+  }
+
+  function drawNext() {
+    nctx.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+    const size = 26;
+    const shape = SHAPES[next][0];
+    const xs = shape.map(c => c[0]);
+    const ys = shape.map(c => c[1]);
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    const w = (maxX - minX + 1) * size;
+    const h = (maxY - minY + 1) * size;
+    const offX = (nextCanvas.width - w) / 2;
+    const offY = (nextCanvas.height - h) / 2;
+    for (const [cx, cy] of shape) {
+      const px = offX + (cx - minX) * size;
+      const py = offY + (cy - minY) * size;
+      const grad = nctx.createLinearGradient(px, py, px, py + size);
+      grad.addColorStop(0, COLORS[next]);
+      grad.addColorStop(1, shade(COLORS[next], -25));
+      nctx.fillStyle = grad;
+      nctx.fillRect(px + 1, py + 1, size - 2, size - 2);
+      nctx.strokeStyle = shade(COLORS[next], 30);
+      nctx.strokeRect(px + 1.5, py + 1.5, size - 3, size - 3);
+    }
+  }
+
+  function loop(time) {
+    if (!gameOver && !paused) {
+      const delta = time - lastTime;
+      lastTime = time;
+      if (clearing) {
+        clearAnimTimer += delta;
+        if (clearAnimTimer >= clearAnimDuration) {
+          finishClear();
+        }
+      } else {
+        dropTimer += delta;
+        if (dropTimer > dropInterval) {
+          dropTimer = 0;
+          const p = { ...current, y: current.y + 1 };
+          if (!collides(p)) {
+            current.y = p.y;
+          } else {
+            lockPiece();
+          }
+        }
+      }
+      draw();
+    }
+    animId = requestAnimationFrame(loop);
+  }
+
+  function resetGame() {
+    grid = Array.from({ length: ROWS }, () => new Array(COLS).fill(null));
+    bag = newBag();
+    current = spawnPiece(nextPieceType());
+    next = nextPieceType();
+    score = 0;
+    lines = 0;
+    level = 1;
+    dropInterval = 800;
+    dropTimer = 0;
+    gameOver = false;
+    paused = false;
+    clearing = false;
+    clearingRows = [];
+    clearAnimTimer = 0;
+    newRecordThisRun = false;
+    overlay.classList.remove('show', 'paused');
+    pauseBtn.textContent = '一時停止';
+    updateStats();
+    drawNext();
+    lastTime = performance.now();
+    if (animId) cancelAnimationFrame(animId);
+    animId = requestAnimationFrame(loop);
+    startBgm();
+  }
+
+  document.addEventListener('keydown', (e) => {
+    switch (e.key) {
+      case 'ArrowLeft': e.preventDefault(); move(-1); break;
+      case 'ArrowRight': e.preventDefault(); move(1); break;
+      case 'ArrowDown': e.preventDefault(); softDrop(); break;
+      case 'ArrowUp': case 'x': case 'X': e.preventDefault(); rotate(1); break;
+      case 'z': case 'Z': e.preventDefault(); rotate(-1); break;
+      case ' ': e.preventDefault(); hardDrop(); break;
+      case 'p': case 'P': e.preventDefault(); togglePause(); break;
+    }
+  });
+
+  restartBtn.addEventListener('click', resetGame);
+  pauseBtn.addEventListener('click', togglePause);
+
+  function bindHoldRepeat(el, action, delay = 220, interval = 60) {
+    let timer = null;
+    const stop = () => { clearTimeout(timer); timer = null; };
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      action();
+      stop();
+      timer = setTimeout(function tick() {
+        action();
+        timer = setTimeout(tick, interval);
+      }, delay);
+    });
+    el.addEventListener('pointerup', stop);
+    el.addEventListener('pointerleave', stop);
+    el.addEventListener('pointercancel', stop);
+  }
+
+  bindHoldRepeat(document.getElementById('tLeft'), () => move(-1));
+  bindHoldRepeat(document.getElementById('tRight'), () => move(1));
+  bindHoldRepeat(document.getElementById('tDown'), () => softDrop());
+  document.getElementById('tRotate').addEventListener('click', () => rotate(1));
+  document.getElementById('tDrop').addEventListener('click', () => hardDrop());
+
+  resetGame();
+})();
+</script>
+</body>
+</html>
